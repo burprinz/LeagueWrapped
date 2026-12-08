@@ -3,29 +3,5 @@
   "timezone": "Europe/Berlin",
   "allowed_game_modes": null,
   "players": [
-    {
-      "name": "burprinz#EUW",
-      "puuid": "fQkfLo2L890-QRluzPleewwVsqYhmEWYXFaF39pmLyLE1jt9Y1R1fOT3vg4D7dw-r9LPTKPxk54qfQ"
-    },
-    {
-      "name": "MartoBre#EUW",
-      "puuid": "yda7Go8ZDKK_TWEG-HMnpM5WDARz0eevKa3At6VuOIYeW3xb8yVRTtxsUUPNpo_9dSY-o6Qv6ztg2A"
-    },
-    {
-      "name": "Pharow7504 Bre#EUW",
-      "puuid": "CkbcgssgJCd6EfpwzHj3IvwnKhZ3MkHpPwqBlmgOibblCleZ_c_kSaE05QRYEv1_olvnIl8ezwMAgQ"
-    },
-    {
-      "name": "burprinz#EUW",
-      "puuid": "dVtG3nXdmUct1BVzRMk0XXRy8OCRn6nC9I4PZoWl7zysIHgwpNRkceaad7HD5MElONZfG_96P7C4iA"
-    },
-    {
-      "name": "burprinz#EUW",
-      "puuid": "fQkfLo2L890-QRluzPleewwVsqYhmEWYXFaF39pmLyLE1jt9Y1R1fOT3vg4D7dw-r9LPTKPxk54qfQ"
-    },
-    {
-      "name": "burprinz#EUW",
-      "puuid": "fQkfLo2L890-QRluzPleewwVsqYhmEWYXFaF39pmLyLE1jt9Y1R1fOT3vg4D7dw-r9LPTKPxk54qfQ"
-    }
   ]
 }

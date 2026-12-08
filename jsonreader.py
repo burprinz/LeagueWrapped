@@ -28,8 +28,6 @@ REMAKE_MAX_SECONDS = 300       # kuerzere Games gelten als Remake und werden ign
 MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
                "September", "Oktober", "November", "Dezember"]
 WEEKDAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
-ROLES = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
-ROLE_LABELS = {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}
 PING_LABELS = {
     "basicPings": "Normaler Ping",
     "allInPings": "All In",
@@ -210,21 +208,6 @@ def get_team_players(match, participant):
     return team, enemy
 
 
-def get_position(match, participant):
-    """actualPosition, aber mit korrigiertem Support: Im Datensatz steht der Support als BOTTOM.
-    Haben zwei Spieler im Team BOTTOM, ist der mit weniger CS der Support (UTILITY)."""
-    pos = participant.get("actualPosition")
-    if pos != "BOTTOM":
-        return pos
-    team, _ = get_team_players(match, participant)
-    bottoms = [p for p in team if p.get("actualPosition") == "BOTTOM"]
-    if len(bottoms) == 2:
-        support = min(bottoms, key=lambda p: v(p, "totalMinionsKilled"))
-        if support["puuid"] == participant["puuid"]:
-            return "UTILITY"
-    return pos
-
-
 # ================================================================ Records / Game-Zusammenfassungen
 def create_record():
     return {"value": 0, "matchID": None, "championId": None, "date": None, "won": None}
@@ -248,7 +231,6 @@ def create_game_summary(match, participant):
         "date": start.strftime("%Y-%m-%d"),
         "time": start.strftime("%H:%M"),
         "championId": participant["championId"],
-        "position": get_position(match, participant),
         "won": participant["won"],
         "kills": k,
         "deaths": d,
@@ -302,11 +284,6 @@ def find_longest_streak(games, want_won):
 
 
 # ================================================================ INTRO
-"""
-Titelkarte mit Name und Zeitraum (aus startTime)
-Gesamtzahl Games als hochzählender Zähler
-Gesamtspielzeit (Summe timePlayed), umgerechnet in Tage und Stunden
-"""
 def create_intro_json(year, name=None, puuid=None):
     return {
         "year": year,
@@ -328,6 +305,8 @@ def create_intro_json(year, name=None, puuid=None):
         "longest_game": create_record(),
         "shortest_game": create_record()
     }
+
+
 def update_intro_json(match, player, intro):
     intro["am_games"] = intro["am_games"] + 1
     if player["won"]:
@@ -344,6 +323,8 @@ def update_intro_json(match, player, intro):
     if intro["last_game"] is None or summary["timestamp"] > intro["last_game"]["timestamp"]:
         intro["last_game"] = summary
     return intro
+
+
 def finalize_intro_json(intro):
     intro["winrate"] = safe_div(intro["am_wins"], intro["am_games"])
     intro["percent_dead"] = safe_div(intro["time_dead"], intro["time_played"])
@@ -354,16 +335,6 @@ def finalize_intro_json(intro):
 
 
 # ================================================================ CHAMPIONS
-"""
-Podium mit den drei meistgespielten Champions (championId)
-Pro Champion: Games, Winrate, KDA, Ø Schaden, bester Game
-Anteil des Top-Champions an allen Games
-Anzahl verschiedener Champions
-Champion mit der höchsten Winrate (Mindestanzahl Games)
-Champion mit der niedrigsten Winrate
-Meistgebannte Champions (aus teams[].bans)
-Lane-Gegner: meistgespielter Gegner, Nemesis, Lieblingsgegner
-"""
 def create_champions_json():
     return {
         "am_different_champs": 0,
@@ -376,14 +347,10 @@ def create_champions_json():
         "top3": [],
         "bans": [],
         "bans_against": [],
-        "opponents": [],
-        "most_played_against_id": -1,
-        "nemesis_id": -1,
-        "nemesis_winrate": -1,
-        "favorite_victim_id": -1,
-        "favorite_victim_winrate": -1,
         "champions": []
     }
+
+
 def create_single_champion_json(id):
     return {
         "id": id,
@@ -405,20 +372,21 @@ def create_single_champion_json(id):
         "avg_assists": 0,
         "avg_damage": 0,
         "best_game": None,
-        "main_position": None,
         "top_items": [],
         "_best_key": None,
-        "_items": {},
-        "_roles": {}
+        "_items": {}
     }
+
+
 def add_to_counter_list(lst, id, key="am"):
     entry = find_by_id(lst, id)
     if entry is None:
         lst.append({"id": id, key: 1})
     else:
         entry[key] += 1
-def update_champions_json(match, participant, team_infos, champs_json):
 
+
+def update_champions_json(match, participant, team_infos, champs_json):
     champ_id = participant["championId"]
     champ = find_by_id(champs_json["champions"], champ_id)
 
@@ -447,10 +415,6 @@ def update_champions_json(match, participant, team_infos, champs_json):
         champ["_best_key"] = key
         champ["best_game"] = summary
 
-    role = get_position(match, participant)
-    if role in ROLES:
-        champ["_roles"][role] = champ["_roles"].get(role, 0) + 1
-
     for item in {v(participant, "item%d" % i) for i in range(6)}:
         if item:
             entry = champ["_items"].setdefault(item, 0)
@@ -468,20 +432,9 @@ def update_champions_json(match, participant, team_infos, champs_json):
                 continue
             add_to_counter_list(champs_json["bans_against"], ban)
 
-    # Lane-Gegner = Spieler im gegnerischen Team auf derselben Position
-    if role in ROLES:
-        _, enemy = get_team_players(match, participant)
-        opponent = next((e for e in enemy if get_position(match, e) == role), None)
-        if opponent is not None:
-            o = find_by_id(champs_json["opponents"], opponent["championId"])
-            if o is None:
-                o = {"id": opponent["championId"], "am_games": 0, "am_wins": 0, "winrate": 0}
-                champs_json["opponents"].append(o)
-            o["am_games"] += 1
-            if participant["won"]:
-                o["am_wins"] += 1
-
     return champs_json
+
+
 def finalize_champions_json(intro_json, champs_json):
     champions = champs_json["champions"]
     for champ in champions:
@@ -493,8 +446,6 @@ def finalize_champions_json(intro_json, champs_json):
         champ["avg_deaths"] = safe_div(champ["deaths"], games)
         champ["avg_assists"] = safe_div(champ["assists"], games)
         champ["avg_damage"] = safe_div(champ["damage"], games)
-        if champ["_roles"]:
-            champ["main_position"] = max(champ["_roles"].items(), key=lambda kv: kv[1])[0]
         items = sorted(champ["_items"].items(), key=lambda kv: (-kv[1], kv[0]))[:6]
         champ["top_items"] = [{"id": i, "am_games": n, "percent_games": safe_div(n, games)} for i, n in items]
 
@@ -515,30 +466,10 @@ def finalize_champions_json(intro_json, champs_json):
 
     champs_json["bans"].sort(key=lambda b: (-b["am"], b["id"]))
     champs_json["bans_against"].sort(key=lambda b: (-b["am"], b["id"]))
-
-    opponents = champs_json["opponents"]
-    for o in opponents:
-        o["winrate"] = safe_div(o["am_wins"], o["am_games"])
-    opponents.sort(key=lambda o: (-o["am_games"], o["id"]))
-    if opponents:
-        champs_json["most_played_against_id"] = opponents[0]["id"]
-    nemesis = pick_extreme(opponents, key=lambda o: (o["winrate"], -o["am_games"]), highest=False)
-    victim = pick_extreme(opponents, key=lambda o: (o["winrate"], o["am_games"]), highest=True)
-    if nemesis is not None:
-        champs_json["nemesis_id"] = nemesis["id"]
-        champs_json["nemesis_winrate"] = nemesis["winrate"]
-    if victim is not None:
-        champs_json["favorite_victim_id"] = victim["id"]
-        champs_json["favorite_victim_winrate"] = victim["winrate"]
     return champs_json
 
 
 # ================================================================ MONATE
-"""
-Pro Monat (Button): Matches, KDA, Spielzeit, Zeit im Todesbildschirm
-Zusätzlich: Winrate, Top-Champions, Rolle, Schaden, CS, Vision, Pings, bestes/schlechtestes Game,
-Streaks, aktivster Tag, Kalender-Heatmap, Vergleich zum Vormonat
-"""
 def create_months_json(year):
     return {
         "year": year,
@@ -549,6 +480,8 @@ def create_months_json(year):
         "worst_month": None,
         "months": [create_single_month_json(m) for m in range(1, 13)]
     }
+
+
 def create_single_month_json(month):
     return {
         "month": month,
@@ -582,7 +515,6 @@ def create_single_month_json(month):
         "avg_pings": 0,
         "most_played_champion": None,
         "top_champions": [],
-        "most_played_role": None,
         "longest_win_streak": None,
         "longest_loss_streak": None,
         "most_active_day": None,
@@ -590,10 +522,11 @@ def create_single_month_json(month):
         "change_to_previous": None,
         **create_extremes(),
         "_champs": {},
-        "_roles": {},
         "_games": [],
         "_days": {}
     }
+
+
 def update_months_json(match, participant, team_infos, months_json):
     start = get_local_start(match)
     m = months_json["months"][start.month - 1]
@@ -618,9 +551,6 @@ def update_months_json(match, participant, team_infos, months_json):
 
     cid = participant["championId"]
     m["_champs"][cid] = m["_champs"].get(cid, 0) + 1
-    role = get_position(match, participant)
-    if role in ROLES:
-        m["_roles"][role] = m["_roles"].get(role, 0) + 1
 
     summary = create_game_summary(match, participant)
     update_extremes(m, summary)
@@ -630,6 +560,8 @@ def update_months_json(match, participant, team_infos, months_json):
     if won:
         day["am_wins"] += 1
     return months_json
+
+
 def finalize_months_json(months_json):
     year = months_json["year"]
     months = months_json["months"]
@@ -654,8 +586,6 @@ def finalize_months_json(months_json):
         champs = sorted(m["_champs"].items(), key=lambda kv: (-kv[1], kv[0]))
         m["top_champions"] = [{"id": cid, "am_games": n, "percent_games": safe_div(n, games)} for cid, n in champs[:3]]
         m["most_played_champion"] = m["top_champions"][0] if m["top_champions"] else None
-        if m["_roles"]:
-            m["most_played_role"] = max(m["_roles"].items(), key=lambda kv: kv[1])[0]
 
         finalize_extremes(m)
         ordered = sorted(m["_games"], key=lambda g: g["timestamp"])
@@ -700,10 +630,6 @@ def finalize_months_json(months_json):
 
 
 # ================================================================ OVERALL
-"""
-Graph der Games pro Tag/Woche, KDA, Spielzeit, Zeit im Todesbildschirm
-Zusätzlich: Wochentage, Uhrzeiten, Heatmap, Dauer-Winrate, Verlauf, Streaks, Pausen, Surrenders, Patches, Modi
-"""
 def create_overall_json():
     return {
         "am_games": 0,
@@ -752,6 +678,8 @@ def create_overall_json():
         "_patches": {},
         "_modes": {}
     }
+
+
 def update_overall_json(match, participant, team_infos, overall):
     start = get_local_start(match)
     won = participant["won"]
@@ -816,6 +744,8 @@ def update_overall_json(match, participant, team_infos, overall):
     overall["_games"].append({"timestamp": match["startTime"], "date": date, "won": won,
                               "kills": k, "deaths": d, "assists": a})
     return overall
+
+
 def finalize_overall_json(overall):
     games = overall["am_games"]
     overall["winrate"] = safe_div(overall["am_wins"], games)
@@ -921,115 +851,7 @@ def finalize_overall_json(overall):
     return overall
 
 
-# ================================================================ ROLLEN
-"""
-Verteilung und Winrate pro Rolle, Autofill-Quote, beste Rolle nach KDA/Schaden/Vision
-"""
-def create_roles_json():
-    return {
-        "main_role": None,
-        "best_role_winrate": None,
-        "best_role_kda": None,
-        "best_role_damage": None,
-        "best_role_vision": None,
-        "autofill": {
-            "am_games": 0, "am_wins": 0, "winrate": 0, "percent_games": 0,
-            "am_games_preferred": 0, "am_wins_preferred": 0, "winrate_preferred": 0,
-            "am_games_no_preference": 0
-        },
-        "roles": [create_single_role_json(r) for r in ROLES]
-    }
-def create_single_role_json(role):
-    return {
-        "role": role,
-        "label": ROLE_LABELS[role],
-        "am_games": 0,
-        "percent_games": 0,
-        "am_wins": 0,
-        "am_losses": 0,
-        "winrate": 0,
-        "time_played": 0,
-        "kills": 0,
-        "deaths": 0,
-        "assists": 0,
-        "kda": 0,
-        "damage": 0,
-        "avg_damage": 0,
-        "damage_per_min": 0,
-        "cs": 0,
-        "cs_per_min": 0,
-        "vision_score": 0,
-        "vision_per_min": 0,
-        "gold": 0,
-        "gold_per_min": 0
-    }
-def update_roles_json(match, participant, team_infos, roles_json):
-    role = get_position(match, participant)
-    if role not in ROLES:
-        return roles_json
-    r = next(x for x in roles_json["roles"] if x["role"] == role)
-    won = participant["won"]
-    r["am_games"] += 1
-    if won:
-        r["am_wins"] += 1
-    else:
-        r["am_losses"] += 1
-    r["time_played"] += match["gameduration"]
-    r["kills"] += v(participant, "kills")
-    r["deaths"] += v(participant, "deaths")
-    r["assists"] += v(participant, "assists")
-    r["damage"] += v(participant, "totalDamageDealtToChampions")
-    r["cs"] += get_cs(participant)
-    r["vision_score"] += v(participant, "visionScore")
-    r["gold"] += v(participant, "goldEarned")
-
-    preferred = participant.get("preferredPosition")
-    auto = roles_json["autofill"]
-    if preferred in ROLES:
-        if preferred == role:
-            auto["am_games_preferred"] += 1
-            if won:
-                auto["am_wins_preferred"] += 1
-        else:
-            auto["am_games"] += 1
-            if won:
-                auto["am_wins"] += 1
-    else:
-        auto["am_games_no_preference"] += 1
-    return roles_json
-def finalize_roles_json(roles_json):
-    roles = roles_json["roles"]
-    total = sum(r["am_games"] for r in roles)
-    for r in roles:
-        minutes = r["time_played"] / 60
-        r["percent_games"] = safe_div(r["am_games"], total)
-        r["winrate"] = safe_div(r["am_wins"], r["am_games"])
-        r["kda"] = calc_kda(r["kills"], r["deaths"], r["assists"])
-        r["avg_damage"] = safe_div(r["damage"], r["am_games"])
-        r["damage_per_min"] = safe_div(r["damage"], minutes)
-        r["cs_per_min"] = safe_div(r["cs"], minutes)
-        r["vision_per_min"] = safe_div(r["vision_score"], minutes)
-        r["gold_per_min"] = safe_div(r["gold"], minutes)
-
-    auto = roles_json["autofill"]
-    auto["winrate"] = safe_div(auto["am_wins"], auto["am_games"])
-    auto["winrate_preferred"] = safe_div(auto["am_wins_preferred"], auto["am_games_preferred"])
-    auto["percent_games"] = safe_div(auto["am_games"], auto["am_games"] + auto["am_games_preferred"])
-
-    def role_of(entry):
-        return entry["role"] if entry is not None else None
-    roles_json["main_role"] = role_of(pick_extreme(roles, key=lambda r: r["am_games"], min_games=1))
-    roles_json["best_role_winrate"] = role_of(pick_extreme(roles, key=lambda r: (r["winrate"], r["am_games"])))
-    roles_json["best_role_kda"] = role_of(pick_extreme(roles, key=lambda r: r["kda"]))
-    roles_json["best_role_damage"] = role_of(pick_extreme(roles, key=lambda r: r["damage_per_min"]))
-    roles_json["best_role_vision"] = role_of(pick_extreme(roles, key=lambda r: r["vision_per_min"]))
-    return roles_json
-
-
 # ================================================================ KAMPF
-"""
-Kills/Deaths/Assists, Multikills, Sprees, First Blood, Schaden, Tank, Heilung, CC
-"""
 def create_combat_json():
     return {
         "am_games": 0,
@@ -1067,6 +889,8 @@ def create_combat_json():
             "largest_critical_strike": create_record()
         }
     }
+
+
 def update_combat_json(match, participant, team_infos, c):
     team, _ = get_team_players(match, participant)
     k, d, a = v(participant, "kills"), v(participant, "deaths"), v(participant, "assists")
@@ -1122,6 +946,8 @@ def update_combat_json(match, participant, team_infos, c):
     update_record(rec["longest_time_spent_living"], v(participant, "longestTimeSpentLiving"), match, participant)
     update_record(rec["largest_critical_strike"], v(participant, "largestCriticalStrike"), match, participant)
     return c
+
+
 def finalize_combat_json(c):
     games = c["am_games"]
     minutes = c["time_played"] / 60
@@ -1155,9 +981,6 @@ def finalize_combat_json(c):
 
 
 # ================================================================ WIRTSCHAFT
-"""
-Gold, CS, Jungle, Items (Endinventar), Items-Winrate
-"""
 def create_economy_json():
     return {
         "am_games": 0,
@@ -1176,6 +999,8 @@ def create_economy_json():
         "records": {"most_gold": create_record(), "most_cs": create_record()},
         "_items": {}
     }
+
+
 def update_economy_json(match, participant, team_infos, e):
     team, _ = get_team_players(match, participant)
     gold = v(participant, "goldEarned")
@@ -1203,6 +1028,8 @@ def update_economy_json(match, participant, team_infos, e):
             if participant["won"]:
                 entry[1] += 1
     return e
+
+
 def finalize_economy_json(e):
     games = e["am_games"]
     minutes = e["time_played"] / 60
@@ -1226,10 +1053,6 @@ def finalize_economy_json(e):
 
 
 # ================================================================ OBJECTIVES
-"""
-Eigene Türme/Inhibitoren/Drachen/Barone, First Tower, Schaden an Objectives
-Team-Objectives: wie oft das Team zuerst dran war und die Winrate dann
-"""
 def create_objectives_json():
     return {
         "am_games": 0,
@@ -1245,6 +1068,8 @@ def create_objectives_json():
         "team": [],
         "_team": {}
     }
+
+
 def update_objectives_json(match, participant, team_infos, o):
     o["am_games"] += 1
     p = o["personal"]
@@ -1285,6 +1110,8 @@ def update_objectives_json(match, participant, team_infos, o):
             if won:
                 t["am_not_first_wins"] += 1
     return o
+
+
 def finalize_objectives_json(o):
     games = o["am_games"]
     p = o["personal"]
@@ -1316,6 +1143,8 @@ def create_vision_json():
         "best_vision_day": None,
         "_by_day": {}
     }
+
+
 def update_vision_json(match, participant, team_infos, vis):
     team, _ = get_team_players(match, participant)
     score = v(participant, "visionScore")
@@ -1335,6 +1164,8 @@ def update_vision_json(match, participant, team_infos, vis):
     day[0] += score
     day[1] += 1
     return vis
+
+
 def finalize_vision_json(vis):
     games = vis["am_games"]
     vis["avg_vision_score"] = safe_div(vis["vision_score"], games)
@@ -1361,6 +1192,8 @@ def create_pings_json():
         "record": create_record(),
         "_types": {f: 0 for f in PING_FIELDS}
     }
+
+
 def update_pings_json(match, participant, team_infos, pings):
     pings["am_games"] += 1
     pings["time_played"] += match["gameduration"]
@@ -1372,6 +1205,8 @@ def update_pings_json(match, participant, team_infos, pings):
     pings["total"] += total
     update_record(pings["record"], total, match, participant)
     return pings
+
+
 def finalize_pings_json(pings):
     pings["per_game"] = safe_div(pings["total"], pings["am_games"])
     pings["per_min"] = safe_div(pings["total"], pings["time_played"] / 60)
@@ -1395,6 +1230,8 @@ def create_spells_json():
         "am_games_without_ult": 0,
         "record_r_casts": create_record()
     }
+
+
 def update_spells_json(match, participant, team_infos, spells):
     spells["am_games"] += 1
     for i, f in enumerate(SPELL_FIELDS):
@@ -1406,6 +1243,8 @@ def update_spells_json(match, participant, team_infos, spells):
         spells["am_games_without_ult"] += 1
     update_record(spells["record_r_casts"], ult, match, participant)
     return spells
+
+
 def finalize_spells_json(spells):
     for s in spells["spells"]:
         s["per_game"] = safe_div(s["am"], spells["am_games"])
@@ -1418,9 +1257,6 @@ def finalize_spells_json(spells):
 
 
 # ================================================================ MITSPIELER
-"""
-Meistgespielte Mitspieler und Gegner (puuid), Winrate zusammen/dagegen, beste/schlechteste Partner
-"""
 def create_mates_json():
     return {
         "teammates": [],
@@ -1430,6 +1266,8 @@ def create_mates_json():
         "_teammates": {},
         "_against": {}
     }
+
+
 def update_mates_json(match, participant, team_infos, mates_json):
     team, enemy = get_team_players(match, participant)
     won = participant["won"]
@@ -1446,6 +1284,8 @@ def update_mates_json(match, participant, team_infos, mates_json):
         if won:
             entry[1] += 1  # Siege des Spielers selbst
     return mates_json
+
+
 def finalize_mates_json(mates_json, names):
     def build(store):
         entries = [{"puuid": pu, "name": names.get(pu), "am_games": n[0], "am_wins": n[1],
@@ -1464,9 +1304,6 @@ def finalize_mates_json(mates_json, names):
 
 
 # ================================================================ HIGHLIGHTS
-"""
-Highlight-Game, Albtraum-Game, Vergleich mit den anderen 9 Spielern, Rang im eigenen Team
-"""
 def create_highlights_json():
     return {
         "am_games": 0,
@@ -1475,6 +1312,8 @@ def create_highlights_json():
                     for k in COMPARE_STATS},
         "team_rank": {k: {"am_rank_1": 0, "percent_rank_1": 0, "rank_sum": 0, "avg_rank": 0} for k in RANK_STATS},
     }
+
+
 def update_highlights_json(match, participant, team_infos, hl):
     hl["am_games"] += 1
     update_extremes(hl, create_game_summary(match, participant))
@@ -1493,6 +1332,8 @@ def update_highlights_json(match, participant, team_infos, hl):
         if rank == 1:
             r["am_rank_1"] += 1
     return hl
+
+
 def finalize_highlights_json(hl):
     finalize_extremes(hl)
     games = hl["am_games"]
@@ -1561,17 +1402,6 @@ def build_quiz_json(w):
             "reveal": [{"value": m["month"], "text": "%d Games" % m["am_games"]} for m in options],
         })
 
-    roles = sorted([r for r in w["roles"]["roles"] if r["am_games"] > 0], key=lambda r: (-r["am_games"], r["role"]))
-    if len(roles) >= 2:
-        options = roles[:4]
-        quiz.append({
-            "id": "main_role", "type": "choice", "option_type": "role",
-            "question": "Welche Rolle hast du am häufigsten gespielt?",
-            "options": sorted(r["role"] for r in options),
-            "answer": options[0]["role"],
-            "reveal": [{"value": r["role"], "text": "%d Games" % r["am_games"]} for r in options],
-        })
-
     quiz.append({"id": "pentakills", "type": "number", "question": "Wie viele Pentakills hattest du?",
                  "answer": w["combat"]["pentakills"], "slider_min": 0,
                  "slider_max": nice_max(max(w["combat"]["pentakills"], 5)), "unit": "Pentakills"})
@@ -1601,7 +1431,6 @@ def build_summary_json(w):
         "assists": w["combat"]["assists"],
         "pentakills": w["combat"]["pentakills"],
         "top_champion": {"id": champs[0]["id"], "am_games": champs[0]["am_games"]} if champs else None,
-        "main_role": w["roles"]["main_role"],
         "total_pings": w["pings"]["total"],
         "vision_score": w["vision"]["vision_score"],
         "most_active_month": w["months"]["most_active_month"],
@@ -1611,7 +1440,6 @@ def build_summary_json(w):
 
 
 # ================================================================ ERWEITERTE MATCHDATEN
-# Zusätzliche Riot-Statistiken, die nicht in den klassischen Wrapped-Kapiteln stecken.
 ADVANCED_SUM_FIELDS = [
     "physicalDamageDealt", "magicDamageDealt", "trueDamageDealt", "totalDamageDealt",
     "physicalDamageDealtToChampions", "magicDamageDealtToChampions", "trueDamageDealtToChampions",
@@ -1628,10 +1456,12 @@ ADVANCED_SUM_FIELDS = [
 ]
 ADVANCED_MAX_FIELDS = ["largestCriticalStrike", "largestKillingSpree", "largestMultiKill", "longestTimeSpentLiving"]
 
+
 def create_advanced_json():
     return {"am_games": 0, "totals": {key: 0 for key in ADVANCED_SUM_FIELDS},
             "averages": {}, "records": {key: create_record() for key in ADVANCED_MAX_FIELDS},
             "match_history": []}
+
 
 def update_advanced_json(match, participant, advanced):
     advanced["am_games"] += 1
@@ -1639,7 +1469,6 @@ def update_advanced_json(match, participant, advanced):
         advanced["totals"][key] += v(participant, key)
     for key in ADVANCED_MAX_FIELDS:
         update_record(advanced["records"][key], v(participant, key), match, participant)
-    # Vollständige, kompakte Matchkarte: genug für spätere Detailansichten ohne Rohdaten erneut zu parsen.
     stat_keys = set(ADVANCED_SUM_FIELDS + ["kills", "deaths", "assists", "goldEarned", "goldSpent",
         "totalDamageDealtToChampions", "totalDamageTaken", "totalMinionsKilled", "totalAllyJungleMinionsKilled",
         "totalEnemyJungleMinionsKilled", "visionScore", "wardsPlaced", "wardsKilled", "detectorWardsPlaced",
@@ -1650,17 +1479,18 @@ def update_advanced_json(match, participant, advanced):
     own_team = get_team_infos(match, participant["won"])
     enemy_team = get_team_infos(match, not participant["won"])
     allies, enemies = get_team_players(match, participant)
+
     def lobby_entry(player):
-        return {"champion_id": player.get("championId"), "position": get_position(match, player),
+        return {"champion_id": player.get("championId"),
                 "won": bool(player.get("won")), "kills": v(player, "kills"), "deaths": v(player, "deaths"),
                 "assists": v(player, "assists"), "damage": v(player, "totalDamageDealtToChampions"),
                 "gold": v(player, "goldEarned"), "vision_score": v(player, "visionScore")}
+
     advanced["match_history"].append({
         "match_id": match.get("matchID"), "game_id": match.get("gameID"), "date": get_date(match),
         "start_time": match.get("startTime"), "duration": match.get("gameduration", 0),
         "game_mode": match.get("gameMode"), "game_version": match.get("gameVersion"),
         "map_id": match.get("mapID"), "champion_id": participant.get("championId"),
-        "position": get_position(match, participant), "preferred_position": participant.get("preferredPosition"),
         "won": bool(participant.get("won")), "stats": stats,
         "items": [v(participant, "item%d" % i) for i in range(7)],
         "team": {"bans": (own_team or {}).get("bans", []), "objectives": (own_team or {}).get("objectives", [])},
@@ -1668,6 +1498,7 @@ def update_advanced_json(match, participant, advanced):
         "allies": [lobby_entry(player) for player in allies if player["puuid"] != participant["puuid"]],
         "enemies": [lobby_entry(player) for player in enemies]
     })
+
 
 def finalize_advanced_json(advanced):
     games = advanced["am_games"]
@@ -1687,7 +1518,6 @@ def create_wrapped_json(year, name=None, puuid=None):
         "champions": create_champions_json(),
         "months": create_months_json(year),
         "overall": create_overall_json(),
-        "roles": create_roles_json(),
         "combat": create_combat_json(),
         "economy": create_economy_json(),
         "objectives": create_objectives_json(),
@@ -1698,13 +1528,14 @@ def create_wrapped_json(year, name=None, puuid=None):
         "highlights": create_highlights_json(),
         "advanced": create_advanced_json()
     }
+
+
 def update_wrapped_json(match, participant, wrapped):
     team_infos = get_team_infos(match, participant["won"])
     update_intro_json(match, participant, wrapped["intro"])
     update_champions_json(match, participant, team_infos, wrapped["champions"])
     update_months_json(match, participant, team_infos, wrapped["months"])
     update_overall_json(match, participant, team_infos, wrapped["overall"])
-    update_roles_json(match, participant, team_infos, wrapped["roles"])
     update_combat_json(match, participant, team_infos, wrapped["combat"])
     update_economy_json(match, participant, team_infos, wrapped["economy"])
     update_objectives_json(match, participant, team_infos, wrapped["objectives"])
@@ -1715,13 +1546,14 @@ def update_wrapped_json(match, participant, wrapped):
     update_highlights_json(match, participant, team_infos, wrapped["highlights"])
     update_advanced_json(match, participant, wrapped["advanced"])
     return wrapped
+
+
 def finalize_wrapped_json(wrapped, names):
     """Berechnet alle abgeleiteten Werte und gibt ein sauberes JSON (ohne Hilfsfelder) zurueck."""
     finalize_intro_json(wrapped["intro"])
     finalize_champions_json(wrapped["intro"], wrapped["champions"])
     finalize_months_json(wrapped["months"])
     finalize_overall_json(wrapped["overall"])
-    finalize_roles_json(wrapped["roles"])
     finalize_combat_json(wrapped["combat"])
     finalize_economy_json(wrapped["economy"])
     finalize_objectives_json(wrapped["objectives"])
@@ -1737,12 +1569,7 @@ def finalize_wrapped_json(wrapped, names):
 
 
 # ================================================================ GRUPPE
-"""
-Alle Matches, in denen mindestens eine Person aus der Liste vorkommt:
-Stacks, Paare, Duelle, Leaderboards und Awards
-"""
 LEADERBOARDS = [
-    # key, Award-Titel, Beschreibung, Pfad im Spieler-JSON, hoeher=besser, Einheit, Mindestgames
     ("am_games", "Der Vielspieler", "Die meisten Games", ("intro", "am_games"), True, "Games", 1),
     ("winrate", "Die Siegermaschine", "Die höchste Winrate", ("intro", "winrate"), True, "Anteil", MIN_GAMES_FOR_WINRATE),
     ("time_played", "Der Dauerzocker", "Die meiste Spielzeit", ("intro", "time_played"), True, "Sekunden", 1),
@@ -1803,20 +1630,21 @@ def create_group_json(players):
         "_pairs": {},
         "_duels": {}
     }
+
+
 def _count_group(store, ids, won):
     entry = store.setdefault("|".join(ids), {"puuids": list(ids), "am_games": 0, "am_wins": 0})
     entry["am_games"] += 1
     if won:
         entry["am_wins"] += 1
+
+
 def _update_duel(duels, winner, loser):
     a_id, b_id = sorted([winner["puuid"], loser["puuid"]])
     p_a = winner if winner["puuid"] == a_id else loser
     p_b = loser if winner["puuid"] == a_id else winner
     e = duels.setdefault(a_id + "|" + b_id, {
-        "a": a_id, "b": b_id, "am_games": 0, "a_wins": 0, "b_wins": 0, "a_winrate": 0,
-        "am_lane_duels": 0, "a_lane_wins": 0, "b_lane_wins": 0,
-        "a_kills": 0, "a_deaths": 0, "a_assists": 0, "a_damage": 0,
-        "b_kills": 0, "b_deaths": 0, "b_assists": 0, "b_damage": 0
+        "a": a_id, "b": b_id, "am_games": 0, "a_wins": 0, "b_wins": 0, "a_winrate": 0
     })
     e["am_games"] += 1
     if p_a["won"]:
@@ -1824,6 +1652,8 @@ def _update_duel(duels, winner, loser):
     else:
         e["b_wins"] += 1
     return e, p_a, p_b
+
+
 def update_group_json(match, present, group_json):
     """present = alle Spieler aus der Liste, die in diesem Match vorkommen."""
     group_json["am_games"] += 1
@@ -1851,21 +1681,10 @@ def update_group_json(match, present, group_json):
         group_json["am_games_opposing"] += 1
         for w in winners:
             for l in losers:
-                e, p_a, p_b = _update_duel(group_json["_duels"], w, l)
-                pos_a = get_position(match, p_a)
-                pos_b = get_position(match, p_b)
-                if pos_a in ROLES and pos_a == pos_b:
-                    e["am_lane_duels"] += 1
-                    if p_a["won"]:
-                        e["a_lane_wins"] += 1
-                    else:
-                        e["b_lane_wins"] += 1
-                    for side, p in (("a", p_a), ("b", p_b)):
-                        e[side + "_kills"] += v(p, "kills")
-                        e[side + "_deaths"] += v(p, "deaths")
-                        e[side + "_assists"] += v(p, "assists")
-                        e[side + "_damage"] += v(p, "totalDamageDealtToChampions")
+                _update_duel(group_json["_duels"], w, l)
     return group_json
+
+
 def finalize_group_json(group_json):
     names = group_json["_names"]
     group_json["time_played_parts"] = split_duration(group_json["time_played"])
@@ -1908,6 +1727,8 @@ def finalize_group_json(group_json):
     duels.sort(key=lambda e: (-e["am_games"], e["a"], e["b"]))
     group_json["duels"] = duels
     return group_json
+
+
 def build_group_leaderboards(group_json, results):
     """results: puuid -> fertiges (bereinigtes) Spieler-JSON. Erzeugt Leaderboards, Awards und Spieler-Uebersicht."""
     names = group_json["_names"]
@@ -1919,7 +1740,6 @@ def build_group_leaderboards(group_json, results):
             "am_games": w["intro"]["am_games"], "winrate": w["intro"]["winrate"],
             "kda": w["combat"]["kda"], "time_played": w["intro"]["time_played"],
             "top_champion_id": champs[0]["id"] if champs else None,
-            "main_role": w["roles"]["main_role"],
         })
     group_json["player_summaries"].sort(key=lambda p: -p["am_games"])
 
