@@ -1,0 +1,5 @@
+# Private Riot/League match exports: never commit these files.
+match-files/
+matches/
+data/matches/
+*.rofl
