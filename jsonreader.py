@@ -23,6 +23,8 @@ MIN_GAMES_MATE = 3             # Mitspieler mit weniger Games zusammen werden ni
 TOP_N_MATES = 20               # maximal so viele unbekannte Mitspieler pro Liste
 ROLLING_WINDOW = 20            # Fenstergroesse fuer den Winrate-/KDA-Verlauf
 REMAKE_MAX_SECONDS = 300       # kuerzere Games gelten als Remake und werden ignoriert
+VALID_POSITIONS = {"TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"}
+POSITION_ORDER = ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"]
 
 # ---------------------------------------------------------------- Beschriftungen
 MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
@@ -92,6 +94,17 @@ def v(player, key):
 
 def safe_div(a, b):
     return a / b if b else 0
+
+
+def safe_ratio(a, b):
+    """Return None if a proportion has no meaningful denominator."""
+    return a / b if b else None
+
+
+def get_position(participant):
+    """Use Riot individualPosition (converted as preferredPosition), never actualPosition/lane."""
+    position = str(participant.get("preferredPosition") or "").upper()
+    return position if position in VALID_POSITIONS else None
 
 
 def calc_kda(kills, deaths, assists):
@@ -281,6 +294,52 @@ def find_longest_streak(games, want_won):
         else:
             current = 0
     return best
+
+
+# ================================================================ POSITIONEN / LANES
+def create_positions_json():
+    return {
+        "known_position_games": 0,
+        "unknown_position_games": 0,
+        "positions": {
+            position: {"position": position, "am_games": 0, "am_wins": 0,
+                       "am_losses": 0, "winrate": 0, "percent_games": 0}
+            for position in POSITION_ORDER
+        }
+    }
+
+
+def update_positions_json(participant, positions_json):
+    position = get_position(participant)
+    if position is None:
+        positions_json["unknown_position_games"] += 1
+        return positions_json
+    entry = positions_json["positions"][position]
+    entry["am_games"] += 1
+    positions_json["known_position_games"] += 1
+    if participant.get("won"):
+        entry["am_wins"] += 1
+    else:
+        entry["am_losses"] += 1
+    return positions_json
+
+
+def finalize_positions_json(positions_json, total_games):
+    known_games = positions_json["known_position_games"]
+    positions_json["positions"] = [
+        {
+            **positions_json["positions"][position],
+            "winrate": safe_div(positions_json["positions"][position]["am_wins"],
+                                positions_json["positions"][position]["am_games"]),
+            "percent_games": safe_div(positions_json["positions"][position]["am_games"],
+                                     total_games),
+            "percent_known_games": safe_div(positions_json["positions"][position]["am_games"],
+                                           known_games)
+        }
+        for position in POSITION_ORDER
+        if positions_json["positions"][position]["am_games"] > 0
+    ]
+    return positions_json
 
 
 # ================================================================ INTRO
@@ -958,24 +1017,24 @@ def finalize_combat_json(c):
     c["kills_per_min"] = safe_div(c["kills"], minutes)
     c["deaths_per_min"] = safe_div(c["deaths"], minutes)
     c["assists_per_min"] = safe_div(c["assists"], minutes)
-    c["kill_participation"] = safe_div(c["kills"] + c["assists"], c["team_kills"])
-    c["death_share"] = safe_div(c["deaths"], c["team_deaths"])
+    c["kill_participation"] = safe_ratio(c["kills"] + c["assists"], c["team_kills"])
+    c["death_share"] = safe_ratio(c["deaths"], c["team_deaths"])
     c["first_blood_participation"] = safe_div(c["first_blood_kills"] + c["first_blood_assists"], games)
 
     c["avg_damage"] = safe_div(c["damage"], games)
     c["damage_per_min"] = safe_div(c["damage"], minutes)
-    c["damage_share"] = safe_div(c["damage"], c["team_damage"])
+    c["damage_share"] = safe_ratio(c["damage"], c["team_damage"])
     dealt_types = c["physical_damage"] + c["magic_damage"] + c["true_damage"]
-    c["physical_damage_percent"] = safe_div(c["physical_damage"], dealt_types)
-    c["magic_damage_percent"] = safe_div(c["magic_damage"], dealt_types)
-    c["true_damage_percent"] = safe_div(c["true_damage"], dealt_types)
+    c["physical_damage_percent"] = safe_ratio(c["physical_damage"], dealt_types)
+    c["magic_damage_percent"] = safe_ratio(c["magic_damage"], dealt_types)
+    c["true_damage_percent"] = safe_ratio(c["true_damage"], dealt_types)
     c["avg_damage_taken"] = safe_div(c["damage_taken"], games)
-    c["damage_taken_share"] = safe_div(c["damage_taken"], c["team_damage_taken"])
+    c["damage_taken_share"] = safe_ratio(c["damage_taken"], c["team_damage_taken"])
     taken_types = c["physical_damage_taken"] + c["magic_damage_taken"] + c["true_damage_taken"]
-    c["physical_damage_taken_percent"] = safe_div(c["physical_damage_taken"], taken_types)
-    c["magic_damage_taken_percent"] = safe_div(c["magic_damage_taken"], taken_types)
-    c["true_damage_taken_percent"] = safe_div(c["true_damage_taken"], taken_types)
-    c["damage_ratio"] = safe_div(c["damage"], c["damage_taken"])
+    c["physical_damage_taken_percent"] = safe_ratio(c["physical_damage_taken"], taken_types)
+    c["magic_damage_taken_percent"] = safe_ratio(c["magic_damage_taken"], taken_types)
+    c["true_damage_taken_percent"] = safe_ratio(c["true_damage_taken"], taken_types)
+    c["damage_ratio"] = safe_ratio(c["damage"], c["damage_taken"])
     c["avg_heal"] = safe_div(c["total_heal"], games)
     return c
 
@@ -1035,9 +1094,9 @@ def finalize_economy_json(e):
     minutes = e["time_played"] / 60
     e["gold_per_min"] = safe_div(e["gold_earned"], minutes)
     e["avg_gold"] = safe_div(e["gold_earned"], games)
-    e["gold_share"] = safe_div(e["gold_earned"], e["team_gold"])
+    e["gold_share"] = safe_ratio(e["gold_earned"], e["team_gold"])
     e["avg_unspent_gold"] = safe_div(e["unspent_gold"], games)
-    e["invade_share"] = safe_div(e["enemy_jungle"], e["ally_jungle"] + e["enemy_jungle"])
+    e["invade_share"] = safe_ratio(e["enemy_jungle"], e["ally_jungle"] + e["enemy_jungle"])
     e["avg_cs"] = safe_div(e["cs"], games)
     e["cs_per_min"] = safe_div(e["cs"], minutes)
     e["avg_items_purchased"] = safe_div(e["items_purchased"], games)
@@ -1170,7 +1229,7 @@ def finalize_vision_json(vis):
     games = vis["am_games"]
     vis["avg_vision_score"] = safe_div(vis["vision_score"], games)
     vis["vision_per_min"] = safe_div(vis["vision_score"], vis["time_played"] / 60)
-    vis["vision_share"] = safe_div(vis["vision_score"], vis["team_vision_score"])
+    vis["vision_share"] = safe_ratio(vis["vision_score"], vis["team_vision_score"])
     vis["avg_wards_placed"] = safe_div(vis["wards_placed"], games)
     vis["avg_wards_killed"] = safe_div(vis["wards_killed"], games)
     if vis["_by_day"]:
@@ -1491,6 +1550,7 @@ def update_advanced_json(match, participant, advanced):
         "start_time": match.get("startTime"), "duration": match.get("gameduration", 0),
         "game_mode": match.get("gameMode"), "game_version": match.get("gameVersion"),
         "map_id": match.get("mapID"), "champion_id": participant.get("championId"),
+        "position": get_position(participant),
         "won": bool(participant.get("won")), "stats": stats,
         "items": [v(participant, "item%d" % i) for i in range(7)],
         "team": {"bans": (own_team or {}).get("bans", []), "objectives": (own_team or {}).get("objectives", [])},
@@ -1515,6 +1575,7 @@ def create_wrapped_json(year, name=None, puuid=None):
             "info": "Quoten sind Anteile 0-1, Zeiten in Sekunden, IDs sind Riot-IDs (Data Dragon)."
         },
         "intro": create_intro_json(year, name, puuid),
+        "positions": create_positions_json(),
         "champions": create_champions_json(),
         "months": create_months_json(year),
         "overall": create_overall_json(),
@@ -1533,6 +1594,7 @@ def create_wrapped_json(year, name=None, puuid=None):
 def update_wrapped_json(match, participant, wrapped):
     team_infos = get_team_infos(match, participant["won"])
     update_intro_json(match, participant, wrapped["intro"])
+    update_positions_json(participant, wrapped["positions"])
     update_champions_json(match, participant, team_infos, wrapped["champions"])
     update_months_json(match, participant, team_infos, wrapped["months"])
     update_overall_json(match, participant, team_infos, wrapped["overall"])
@@ -1551,6 +1613,7 @@ def update_wrapped_json(match, participant, wrapped):
 def finalize_wrapped_json(wrapped, names):
     """Berechnet alle abgeleiteten Werte und gibt ein sauberes JSON (ohne Hilfsfelder) zurueck."""
     finalize_intro_json(wrapped["intro"])
+    finalize_positions_json(wrapped["positions"], wrapped["intro"]["am_games"])
     finalize_champions_json(wrapped["intro"], wrapped["champions"])
     finalize_months_json(wrapped["months"])
     finalize_overall_json(wrapped["overall"])
