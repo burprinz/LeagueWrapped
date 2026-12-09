@@ -1484,6 +1484,7 @@ def build_summary_json(w):
         "winrate": w["intro"]["winrate"],
         "time_played_parts": w["intro"]["time_played_parts"],
         "time_dead_parts": w["intro"]["time_dead_parts"],
+        "main_role": w.get("roles", {}).get("main_role"),
         "kda": w["combat"]["kda"],
         "kills": w["combat"]["kills"],
         "deaths": w["combat"]["deaths"],
@@ -1494,7 +1495,7 @@ def build_summary_json(w):
         "vision_score": w["vision"]["vision_score"],
         "most_active_month": w["months"]["most_active_month"],
         "longest_win_streak": w["overall"]["longest_win_streak"]["length"],
-        "longest_loss_streak": w["overall"]["longest_loss_streak"]["length"],
+        "longest_loss_streak": w["overall"]["longest_loss_streak"]["length"]
     }
 
 
@@ -1579,6 +1580,7 @@ def create_wrapped_json(year, name=None, puuid=None):
         "champions": create_champions_json(),
         "months": create_months_json(year),
         "overall": create_overall_json(),
+        "roles": create_roles_json(),
         "combat": create_combat_json(),
         "economy": create_economy_json(),
         "objectives": create_objectives_json(),
@@ -1598,6 +1600,7 @@ def update_wrapped_json(match, participant, wrapped):
     update_champions_json(match, participant, team_infos, wrapped["champions"])
     update_months_json(match, participant, team_infos, wrapped["months"])
     update_overall_json(match, participant, team_infos, wrapped["overall"])
+    update_roles_json(match, participant, wrapped["roles"])
     update_combat_json(match, participant, team_infos, wrapped["combat"])
     update_economy_json(match, participant, team_infos, wrapped["economy"])
     update_objectives_json(match, participant, team_infos, wrapped["objectives"])
@@ -1617,6 +1620,7 @@ def finalize_wrapped_json(wrapped, names):
     finalize_champions_json(wrapped["intro"], wrapped["champions"])
     finalize_months_json(wrapped["months"])
     finalize_overall_json(wrapped["overall"])
+    finalize_roles_json(wrapped["roles"], wrapped["intro"]["am_games"])
     finalize_combat_json(wrapped["combat"])
     finalize_economy_json(wrapped["economy"])
     finalize_objectives_json(wrapped["objectives"])
@@ -1825,3 +1829,105 @@ def build_group_leaderboards(group_json, results):
     group_json["awards"] = [{"key": lb["key"], "award": lb["award"], "description": lb["description"], "unit": lb["unit"],
                              "podium": lb["entries"][:3]} for lb in leaderboards if lb["entries"]]
     return group_json
+
+
+def create_roles_json():
+    return {
+        "main_role": None,
+        "best_role_kda": None,
+        "best_role_winrate": None,
+        "best_role_damage": None,
+        "best_role_vision": None,
+        "autofill": {
+            "am_games_preferred": 0,
+            "winrate_preferred": 0,
+            "am_games": 0,
+            "winrate": 0,
+            "percent_games": 0,
+        },
+        "roles": [],
+        "_roles": {
+            pos: {
+                "position": pos,
+                "label": {"TOP": "Top", "JUNGLE": "Jungle", "MIDDLE": "Mid", "BOTTOM": "ADC", "UTILITY": "Support"}[pos],
+                "am_games": 0,
+                "am_wins": 0,
+                "winrate": 0,
+                "kills": 0,
+                "deaths": 0,
+                "assists": 0,
+                "kda": 0,
+                "damage": 0,
+                "damage_per_min": 0,
+                "cs": 0,
+                "cs_per_min": 0,
+                "vision_score": 0,
+                "vision_per_min": 0,
+                "time_played": 0,
+            }
+            for pos in POSITION_ORDER
+        },
+    }
+
+
+def update_roles_json(match, participant, roles_json):
+    pos = get_position(participant)
+    if pos is None:
+        return roles_json
+    r = roles_json["_roles"][pos]
+    won = bool(participant.get("won"))
+    r["am_games"] += 1
+    if won:
+        r["am_wins"] += 1
+    r["kills"] += v(participant, "kills")
+    r["deaths"] += v(participant, "deaths")
+    r["assists"] += v(participant, "assists")
+    r["damage"] += v(participant, "totalDamageDealtToChampions")
+    r["cs"] += get_cs(participant)
+    r["vision_score"] += v(participant, "visionScore")
+    r["time_played"] += match.get("gameduration", 0)
+    return roles_json
+
+
+def finalize_roles_json(roles_json, total_games):
+    played = []
+    for pos in POSITION_ORDER:
+        r = roles_json["_roles"][pos]
+        g = r["am_games"]
+        if g <= 0:
+            continue
+        mins = r["time_played"] / 60
+        r["winrate"] = safe_div(r["am_wins"], g)
+        r["kda"] = calc_kda(r["kills"], r["deaths"], r["assists"])
+        r["damage_per_min"] = safe_div(r["damage"], mins)
+        r["cs_per_min"] = safe_div(r["cs"], mins)
+        r["vision_per_min"] = safe_div(r["vision_score"], mins)
+        played.append(r)
+
+    played.sort(key=lambda x: (-x["am_games"], POSITION_ORDER.index(x["position"])))
+    roles_json["roles"] = played
+
+    if played:
+        main_entry = played[0]
+        roles_json["main_role"] = main_entry["position"]
+
+        eligible = [x for x in played if x["am_games"] >= MIN_GAMES_FOR_WINRATE] or played
+        roles_json["best_role_kda"] = max(eligible, key=lambda x: (x["kda"], x["am_games"]))["position"]
+        roles_json["best_role_winrate"] = max(eligible, key=lambda x: (x["winrate"], x["am_games"]))["position"]
+        roles_json["best_role_damage"] = max(eligible, key=lambda x: (x["damage_per_min"], x["am_games"]))["position"]
+        roles_json["best_role_vision"] = max(eligible, key=lambda x: (x["vision_per_min"], x["am_games"]))["position"]
+
+        pref_games = main_entry["am_games"]
+        pref_wins = main_entry["am_wins"]
+        other_games = sum(x["am_games"] for x in played[1:])
+        other_wins = sum(x["am_wins"] for x in played[1:])
+        known_total = pref_games + other_games
+
+        roles_json["autofill"] = {
+            "am_games_preferred": pref_games,
+            "winrate_preferred": safe_div(pref_wins, pref_games),
+            "am_games": other_games,
+            "winrate": safe_div(other_wins, other_games),
+            "percent_games": safe_div(other_games, known_total or total_games),
+        }
+    return roles_json
