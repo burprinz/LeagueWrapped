@@ -1403,7 +1403,7 @@ def build_quiz_json(w):
                 "question": "Which of these champions did you play most often?",
                 "options": sorted(c["id"] for c in top3),
                 "answer": top3[0]["id"],
-                "reveal": [{"value": c["id"], "text": "%d Games" % c["am_games"]} for c in top3],
+                "reveal": [{"value": c["id"], "text": "%d games" % c["am_games"]} for c in top3],
             })
         top = champs[0]
         quiz.append({
@@ -1420,14 +1420,14 @@ def build_quiz_json(w):
                 "question": "Which of these champions had your highest win rate?",
                 "options": sorted(c["id"] for c in options),
                 "answer": hw["id"],
-                "reveal": [{"value": c["id"], "text": "%d %% win rate (%d games)" % (round(c["winrate"] * 100), c["am_games"])} for c in options],
+                "reveal": [{"value": c["id"], "text": "%d%% win rate (%d games)" % (round(c["winrate"] * 100), c["am_games"])} for c in options],
             })
         md = max(champs, key=lambda c: (c["deaths"], c["am_games"]))
         if len(champs) >= 2:
             options = [md] + [c for c in champs if c["id"] != md["id"]][:3]
             quiz.append({
                 "id": "most_deaths_champion", "type": "choice", "option_type": "champion",
-                "question": "Which of these champions did you die on most often?",
+                "question": "Which of these champions did you die most often while playing?",
                 "options": sorted(c["id"] for c in options),
                 "answer": md["id"],
                 "reveal": [{"value": c["id"], "text": "%d Deaths" % c["deaths"]} for c in options],
@@ -1438,10 +1438,10 @@ def build_quiz_json(w):
         options = played_months[:4]
         quiz.append({
             "id": "most_active_month", "type": "choice", "option_type": "month",
-            "question": "Which month did you play the most?",
+            "question": "Which month did you play the most games in?",
             "options": sorted(m["month"] for m in options),
             "answer": options[0]["month"],
-            "reveal": [{"value": m["month"], "text": "%d Games" % m["am_games"]} for m in options],
+            "reveal": [{"value": m["month"], "text": "%d games" % m["am_games"]} for m in options],
         })
 
     quiz.append({"id": "pentakills", "type": "number", "question": "How many pentakills did you get?",

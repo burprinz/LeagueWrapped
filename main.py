@@ -1,7 +1,7 @@
-"""Erzeugt League-Wrapped-JSONs aus privaten Match- und Account-Dateien.
+"""Generate League Wrapped JSON files from private match and account data.
 
-Die Account-Dateien werden automatisch aus dem konfigurierten accounts-Ordner
-und die Match-Dateien aus dem matches-Ordner gelesen. Rohdaten bleiben dort.
+Account files are read from the configured accounts folder, and match files
+from the matches folder. Raw data stays in those folders.
 """
 from __future__ import annotations
 import argparse
@@ -25,28 +25,28 @@ def compact_dump(path: Path, data: object) -> None:
 
 def load_players(accounts_dir: Path) -> dict[str, str]:
     if not accounts_dir.is_dir():
-        raise SystemExit(f"Account-Ordner nicht gefunden: {accounts_dir}")
+        raise SystemExit(f"Account folder not found: {accounts_dir}")
     players: dict[str, str] = {}
     account_files = sorted(accounts_dir.rglob("*.json"))
     for path in account_files:
         try:
             account = json.loads(path.read_text(encoding="utf-8-sig"))
         except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-            print(f"Account übersprungen: {path.name} ({exc})")
+            print(f"Skipped account: {path.name} ({exc})")
             continue
         puuid = str(account.get("puuid") or "").strip()
         game_name = str(account.get("gameName") or "").strip()
         tag_line = str(account.get("tagLine") or "").strip()
         if not puuid or not game_name:
-            print(f"Account übersprungen: {path.name} (puuid oder gameName fehlt)")
+            print(f"Skipped account: {path.name} (missing puuid or gameName)")
             continue
         display_name = f"{game_name}#{tag_line}" if tag_line else game_name
         if puuid in players:
-            print(f"Doppelter Account ignoriert: {path.name} ({display_name})")
+            print(f"Ignored duplicate account: {path.name} ({display_name})")
             continue
         players[puuid] = display_name
     if not players:
-        raise SystemExit(f"Keine gültigen Account-JSONs in {accounts_dir} gefunden. Erwartet werden puuid, gameName und tagLine.")
+        raise SystemExit(f"No valid account JSON files found in {accounts_dir}. Expected puuid, gameName, and tagLine.")
     return players
 
 def normalize_account_name(value: str) -> str:
@@ -62,7 +62,7 @@ def slugify(value: str) -> str:
 
 def load_user_groups(path: Path, players: dict[str, str]) -> dict[str, list[str]]:
     if not path.is_file():
-        raise SystemExit(f"Zweitaccount-Datei nicht gefunden: {path}")
+        raise SystemExit(f"Account group file not found: {path}")
     lookup: dict[str, list[str]] = {}
     for puuid, name in players.items():
         lookup.setdefault(normalize_account_name(name), []).append(puuid)
@@ -73,23 +73,23 @@ def load_user_groups(path: Path, players: dict[str, str]) -> dict[str, list[str]
         if not line or line.startswith("#"):
             continue
         if ":" not in line:
-            print(f"Zweitaccount-Zeile {line_no} ignoriert (Doppelpunkt fehlt): {line}")
+            print(f"Ignored account group line {line_no} (missing colon): {line}")
             continue
         user, raw_accounts = line.split(":", 1)
         user = user.strip()
         if not user:
-            print(f"Zweitaccount-Zeile {line_no} ignoriert (Spielername fehlt)")
+            print(f"Ignored account group line {line_no} (missing player name)")
             continue
         puuids: list[str] = []
         for account_name in raw_accounts.split(","):
             key = normalize_account_name(account_name)
             matches = lookup.get(key, []) if key else []
             if not matches:
-                print(f"Nicht zugeordneter Account in Zeile {line_no}: {account_name.strip()}")
+                print(f"Unassigned account on line {line_no}: {account_name.strip()}")
                 continue
             for puuid in matches:
                 if puuid in assigned:
-                    print(f"Account mehrfach zugeordnet; erste Zuordnung bleibt: {players[puuid]}")
+                    print(f"Account assigned more than once; keeping its first group: {players[puuid]}")
                     continue
                 assigned.add(puuid)
                 puuids.append(puuid)
@@ -112,24 +112,24 @@ def unique_slug(name: str, used: set[str]) -> str:
     return slug
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="League Wrapped aus Account- und Match-JSONs erzeugen")
-    parser.add_argument("--accounts", default=str(DEFAULT_ACCOUNTS), help="Ordner mit Riot-Account-JSONs (Standard: dein leagueData/accounts-Ordner)")
-    parser.add_argument("--matches", default=str(DEFAULT_MATCHES), help="Ordner mit privaten League-Match-JSONs")
-    parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="JSON-Konfiguration mit Jahr und Zeitzone")
-    parser.add_argument("--output", default=str(DEFAULT_OUTPUT), help="Ausgabeordner für die fertigen Wrapped-JSONs")
-    parser.add_argument("--account-groups", default=str(DEFAULT_ACCOUNT_GROUPS), help="Zuordnung der Zweitaccounts im Format User:Account#Tag,...")
+    parser = argparse.ArgumentParser(description="Generate League Wrapped data from account and match JSON files")
+    parser.add_argument("--accounts", default=str(DEFAULT_ACCOUNTS), help="Folder containing Riot account JSON files (default: your leagueData/accounts folder)")
+    parser.add_argument("--matches", default=str(DEFAULT_MATCHES), help="Folder containing private League match JSON files")
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG), help="JSON configuration containing the year and timezone")
+    parser.add_argument("--output", default=str(DEFAULT_OUTPUT), help="Output folder for generated Wrapped JSON files")
+    parser.add_argument("--account-groups", default=str(DEFAULT_ACCOUNT_GROUPS), help="Secondary account mapping in User:Account#Tag,... format")
     args = parser.parse_args()
 
     config_path = Path(args.config).expanduser().resolve()
     if not config_path.is_file():
-        raise SystemExit(f"Konfiguration nicht gefunden: {config_path}")
+        raise SystemExit(f"Configuration file not found: {config_path}")
     config = json.loads(config_path.read_text(encoding="utf-8-sig"))
     year = int(config.get("year", datetime.now().year))
     try:
         from zoneinfo import ZoneInfo
         jr.TZ = ZoneInfo(config.get("timezone", "Europe/Berlin"))
     except Exception:
-        print("Hinweis: Zeitzone nicht verfügbar; verwende UTC.")
+        print("Warning: timezone is unavailable; using UTC.")
 
     accounts_dir = Path(args.accounts).expanduser().resolve()
     match_dir = Path(args.matches).expanduser().resolve()
@@ -137,10 +137,10 @@ def main() -> None:
     players = load_players(accounts_dir)
     user_groups = load_user_groups(Path(args.account_groups).expanduser().resolve(), players)
     if not match_dir.is_dir():
-        raise SystemExit(f"Match-Ordner nicht gefunden: {match_dir}")
+        raise SystemExit(f"Match folder not found: {match_dir}")
     match_files = sorted(match_dir.rglob("*.json"))
     if not match_files:
-        raise SystemExit(f"Keine Match-JSON-Dateien gefunden in: {match_dir}")
+        raise SystemExit(f"No match JSON files found in: {match_dir}")
 
     allowed_modes = config.get("allowed_game_modes")
     player_data = {puuid: jr.create_wrapped_json(year, name, puuid) for puuid, name in players.items()}
@@ -162,7 +162,7 @@ def main() -> None:
         try:
             match = jr.read_json(path)
         except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-            print(f"Match übersprungen: {path.name} ({exc})")
+            print(f"Skipped match: {path.name} ({exc})")
             continue
         match_id = str(match.get("matchID") or match.get("gameID") or path.name)
         if match_id in seen_matches:
@@ -176,7 +176,7 @@ def main() -> None:
         if not present:
             continue
         seen_matches.add(match_id)
-        # By User erhält pro Match höchstens einen Teilnehmer je Spieler.
+        # By User includes at most one participant per player in each match.
         user_participants: dict[str, dict] = {}
         for participant in present:
             user = puuid_to_user[participant["puuid"]]
@@ -251,13 +251,13 @@ def main() -> None:
         "matches_used": matches_used,
     }
     compact_dump(output_dir / "manifest.json", manifest)
-    print(f"Accounts gefunden: {len(players)}")
-    print(f"By-User-Datensätze: {len(user_groups)}")
+    print(f"Accounts found: {len(players)}")
+    print(f"By User records: {len(user_groups)}")
     for name in players.values():
         print(f"  - {name}")
-    print(f"Matches gelesen: {files_read} · verwendet: {matches_used}")
-    print(f"Remakes: {remakes} · ungültige Matches: {invalid} · Duplikate: {duplicates}")
-    print(f"Wrapped-Ausgabe: {output_dir}")
+    print(f"Matches read: {files_read} · processed: {matches_used}")
+    print(f"Remakes: {remakes} · invalid matches: {invalid} · duplicates: {duplicates}")
+    print(f"Wrapped output: {output_dir}")
 
 if __name__ == "__main__":
     main()

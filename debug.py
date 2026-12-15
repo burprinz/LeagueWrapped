@@ -1,4 +1,4 @@
-"""Debug-Skript zur Überprüfung der Lanebestimmung pro Match für einen Spieler."""
+"""Debug the lane assignment for a player in each match."""
 from __future__ import annotations
 import argparse
 import json
@@ -8,18 +8,18 @@ from main import DEFAULT_ACCOUNTS, DEFAULT_MATCHES, load_players
 
 
 def resolve_player(player_query: str, players: dict[str, str]) -> tuple[str, str]:
-    """Sucht einen Spieler anhand von PUUID oder Name#Tag (bzw. gameName)."""
+    """Find a player by PUUID, Name#Tag, or gameName."""
     query = player_query.strip()
     if query in players:
         return query, players[query]
 
     query_lower = query.lower()
-    # Exakter Match auf Name#Tag
+    # Exact match on Name#Tag.
     for puuid, display_name in players.items():
         if display_name.lower() == query_lower:
             return puuid, display_name
 
-    # Match nur auf gameName (ohne #Tag), falls eindeutig
+    # Match by gameName without #Tag if the result is unique.
     matches = [
         (puuid, display_name)
         for puuid, display_name in players.items()
@@ -29,13 +29,13 @@ def resolve_player(player_query: str, players: dict[str, str]) -> tuple[str, str
         return matches[0]
     if len(matches) > 1:
         names = ", ".join(m[1] for m in matches)
-        raise ValueError(f"Mehrere Spieler gefunden für '{player_query}': {names}")
+        raise ValueError(f"Multiple players match '{player_query}': {names}")
 
-    raise ValueError(f"Spieler '{player_query}' nicht in den Account-Dateien gefunden.")
+    raise ValueError(f"Player '{player_query}' was not found in the account files.")
 
 
 def determine_position(match: dict, participant: dict) -> str | None:
-    """Bestimmt die Lane (nutzt jr.get_position, falls vorhanden, sonst Fallback auf die interne Logik)."""
+    """Determine the lane, using jr.get_position when available and local logic otherwise."""
     if hasattr(jr, "get_position"):
         return jr.get_position(match, participant)
 
@@ -57,20 +57,20 @@ def debug_player_lanes(
     accounts_dir: str | Path = DEFAULT_ACCOUNTS,
     matches_dir: str | Path = DEFAULT_MATCHES,
 ) -> list[dict]:
-    """Gibt für jedes Match des Spielers die Variablen und das Ergebnis der Lanebestimmung aus."""
+    """Print the lane assignment inputs and result for each of the player's matches."""
     players = load_players(Path(accounts_dir))
     puuid, display_name = resolve_player(player, players)
 
     match_path = Path(matches_dir)
     if not match_path.is_dir():
-        raise FileNotFoundError(f"Match-Ordner nicht gefunden: {match_path}")
+        raise FileNotFoundError(f"Match folder not found: {match_path}")
 
     match_files = sorted(match_path.rglob("*.json"))
     seen_matches: set[str] = set()
     results: list[dict] = []
 
-    print(f"Lanebestimmung für: {display_name} ({puuid})")
-    print(f"jsonreader Pfad: {getattr(jr, '__file__', 'unbekannt')}")
+    print(f"Lane assignment for: {display_name} ({puuid})")
+    print(f"jsonreader path: {getattr(jr, '__file__', 'unknown')}")
     print("=" * 90)
 
     for path in match_files:
@@ -88,7 +88,7 @@ def debug_player_lanes(
             continue
         seen_matches.add(match_id)
 
-        # Alle relevanten Variablen aus dem Match-Teilnehmerobjekt sammeln
+        # Collect relevant values from the participant record.
         actual_position = participant.get("actualPosition")
         preferred_position = participant.get("preferredPosition")
         individual_position = participant.get("individualPosition")
@@ -117,25 +117,25 @@ def debug_player_lanes(
 
         determined_lane = determine_position(match, participant)
 
-        # Begründung ableiten
+        # Explain the lane assignment.
         if actual_position != "BOTTOM":
-            reason = f"actualPosition ist '{actual_position}' (!= 'BOTTOM'), wird direkt übernommen."
+            reason = f"actualPosition is '{actual_position}' (!= 'BOTTOM'); use it as-is."
         elif len(bottom_players) != 2:
-            reason = f"actualPosition ist 'BOTTOM', aber es gibt {len(bottom_players)} BOTTOM-Spieler im Team (!= 2) -> bleibt 'BOTTOM'."
+            reason = f"actualPosition is 'BOTTOM', but the team has {len(bottom_players)} BOTTOM players (!= 2); keep 'BOTTOM'."
         else:
             support_candidate = min(bottom_players, key=lambda b: b["totalMinionsKilled"])
             if support_candidate["puuid"] == puuid:
                 reason = (
-                    f"2 BOTTOM-Spieler im Team: Spieler hat weniger Lane-CS ({own_minions}) "
-                    f"als Teammate -> korrigiert zu 'UTILITY'."
+                    f"Two BOTTOM players are on the team. The player has less lane CS ({own_minions}) "
+                    f"than the teammate, so the position is corrected to 'UTILITY'."
                 )
             else:
                 reason = (
-                    f"2 BOTTOM-Spieler im Team: Spieler hat mehr/gleich viel Lane-CS ({own_minions}) "
-                    f"wie Support-Kandidat ({support_candidate['totalMinionsKilled']}) -> bleibt 'BOTTOM'."
+                    f"Two BOTTOM players are on the team. The player has at least as much lane CS ({own_minions}) "
+                    f"as the support candidate ({support_candidate['totalMinionsKilled']}), so the position remains 'BOTTOM'."
                 )
 
-        # Alle weiteren Positions-/Rollenfelder im Participant-JSON zur Sicherheit erfassen
+        # Include any other position and role fields from the participant JSON.
         extra_pos_fields = {
             k: participant[k]
             for k in ("individualPosition", "teamPosition", "lane", "role", "position")
@@ -162,31 +162,31 @@ def debug_player_lanes(
         }
         results.append(entry)
 
-        # Übersichtliche Konsolenausgabe
+        # Print a readable summary.
         role_labels = getattr(jr, "ROLE_LABELS", {})
-        print(f"Match: {match_id} | Datum: {entry['date']} | Mode: {entry['game_mode']} | Champ: {entry['champion_id']}")
+        print(f"Match: {match_id} | Date: {entry['date']} | Mode: {entry['game_mode']} | Champion: {entry['champion_id']}")
         print(f"  -> actualPosition      : {actual_position}")
         print(f"  -> preferredPosition   : {preferred_position}")
         for k, val in extra_pos_fields.items():
             print(f"  -> {k:<19} : {val}")
-        print(f"  -> totalMinionsKilled  : {own_minions} (Jungle CS: {jungle_minions})")
-        print(f"  -> BOTTOM-Spieler Team : {len(bottom_players)}")
+        print(f"  -> totalMinionsKilled  : {own_minions} (jungle CS: {jungle_minions})")
+        print(f"  -> BOTTOM players      : {len(bottom_players)}")
         for bp in bottom_players:
-            marker = " <-- SPIELER" if bp["is_target_player"] else ""
+            marker = " <-- TARGET PLAYER" if bp["is_target_player"] else ""
             print(f"       * {bp['name']} (Champ {bp['championId']}): totalMinionsKilled = {bp['totalMinionsKilled']}{marker}")
-        print(f"  => Bestimmte Lane      : {determined_lane} ({role_labels.get(determined_lane, determined_lane)})")
-        print(f"  => Begründung          : {reason}")
+        print(f"  => Assigned lane       : {determined_lane} ({role_labels.get(determined_lane, determined_lane)})")
+        print(f"  => Reason              : {reason}")
         print("-" * 90)
 
-    print(f"Fertig. Insgesamt {len(results)} Matches geprüft.")
+    print(f"Done. Checked {len(results)} matches.")
     return results
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Lanebestimmung pro Match für einen Spieler debuggen")
-    parser.add_argument("player", help="Spielername (z.B. 'Name#EUW') oder PUUID")
-    parser.add_argument("--accounts", default=str(DEFAULT_ACCOUNTS), help="Pfad zum accounts-Ordner")
-    parser.add_argument("--matches", default=str(DEFAULT_MATCHES), help="Pfad zum matches-Ordner")
+    parser = argparse.ArgumentParser(description="Debug lane assignment for a player in each match")
+    parser.add_argument("player", help="Player name (for example, 'Name#EUW') or PUUID")
+    parser.add_argument("--accounts", default=str(DEFAULT_ACCOUNTS), help="Path to the accounts folder")
+    parser.add_argument("--matches", default=str(DEFAULT_MATCHES), help="Path to the matches folder")
     args = parser.parse_args()
 
     debug_player_lanes(args.player, accounts_dir=args.accounts, matches_dir=args.matches)
