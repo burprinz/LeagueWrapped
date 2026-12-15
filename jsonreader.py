@@ -31,11 +31,10 @@ POSITION_ALIASES = {
     "SUPP": "UTILITY",
 }
 
-MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
-               "September", "Oktober", "November", "Dezember"]
-WEEKDAY_NAMES = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 PING_LABELS = {
-    "basicPings": "Normaler Ping",
+    "basicPings": "Basic ping",
     "allInPings": "All In",
     "assistMePings": "Assist Me",
     "commandPings": "Command",
@@ -1401,7 +1400,7 @@ def build_quiz_json(w):
         if len(top3) >= 2:
             quiz.append({
                 "id": "most_played_champion", "type": "choice", "option_type": "champion",
-                "question": "Welchen dieser Champions hast du am häufigsten gespielt?",
+                "question": "Which of these champions did you play most often?",
                 "options": sorted(c["id"] for c in top3),
                 "answer": top3[0]["id"],
                 "reveal": [{"value": c["id"], "text": "%d Games" % c["am_games"]} for c in top3],
@@ -1409,7 +1408,7 @@ def build_quiz_json(w):
         top = champs[0]
         quiz.append({
             "id": "games_with_top_champion", "type": "number", "option_type": "champion",
-            "question": "Wie viele Games hast du mit diesem Champion gespielt?",
+            "question": "How many games did you play with this champion?",
             "champion_id": top["id"], "answer": top["am_games"], "slider_min": 0,
             "slider_max": nice_max(top["am_games"]), "unit": "Games",
         })
@@ -1418,7 +1417,7 @@ def build_quiz_json(w):
             options = [hw] + [c for c in champs if c["id"] != hw["id"]][:3]
             quiz.append({
                 "id": "highest_winrate_champion", "type": "choice", "option_type": "champion",
-                "question": "Mit welchem dieser Champions hast du die höchste Winrate?",
+                "question": "Which of these champions had your highest win rate?",
                 "options": sorted(c["id"] for c in options),
                 "answer": hw["id"],
                 "reveal": [{"value": c["id"], "text": "%d %% Winrate (%d Games)" % (round(c["winrate"] * 100), c["am_games"])} for c in options],
@@ -1428,7 +1427,7 @@ def build_quiz_json(w):
             options = [md] + [c for c in champs if c["id"] != md["id"]][:3]
             quiz.append({
                 "id": "most_deaths_champion", "type": "choice", "option_type": "champion",
-                "question": "Auf welchem dieser Champions bist du am häufigsten gestorben?",
+                "question": "Which of these champions did you die on most often?",
                 "options": sorted(c["id"] for c in options),
                 "answer": md["id"],
                 "reveal": [{"value": c["id"], "text": "%d Deaths" % c["deaths"]} for c in options],
@@ -1439,21 +1438,21 @@ def build_quiz_json(w):
         options = played_months[:4]
         quiz.append({
             "id": "most_active_month", "type": "choice", "option_type": "month",
-            "question": "In welchem Monat hast du am meisten gespielt?",
+            "question": "Which month did you play the most?",
             "options": sorted(m["month"] for m in options),
             "answer": options[0]["month"],
             "reveal": [{"value": m["month"], "text": "%d Games" % m["am_games"]} for m in options],
         })
 
-    quiz.append({"id": "pentakills", "type": "number", "question": "Wie viele Pentakills hattest du?",
+    quiz.append({"id": "pentakills", "type": "number", "question": "How many pentakills did you get?",
                  "answer": w["combat"]["pentakills"], "slider_min": 0,
                  "slider_max": nice_max(max(w["combat"]["pentakills"], 5)), "unit": "Pentakills"})
     hours = int(round(w["intro"]["time_played"] / 3600))
-    quiz.append({"id": "hours_played", "type": "number", "question": "Wie viele Stunden hast du gespielt?",
-                 "answer": hours, "slider_min": 0, "slider_max": nice_max(hours), "unit": "Stunden"})
-    quiz.append({"id": "total_pings", "type": "number", "question": "Wie oft hast du gepingt?",
+    quiz.append({"id": "hours_played", "type": "number", "question": "How many hours did you play?",
+                 "answer": hours, "slider_min": 0, "slider_max": nice_max(hours), "unit": "hours"})
+    quiz.append({"id": "total_pings", "type": "number", "question": "How many times did you ping?",
                  "answer": w["pings"]["total"], "slider_min": 0, "slider_max": nice_max(w["pings"]["total"]), "unit": "Pings"})
-    quiz.append({"id": "total_kills", "type": "number", "question": "Wie viele Kills hast du gemacht?",
+    quiz.append({"id": "total_kills", "type": "number", "question": "How many kills did you get?",
                  "answer": w["combat"]["kills"], "slider_min": 0, "slider_max": nice_max(w["combat"]["kills"]), "unit": "Kills"})
     return quiz
 
