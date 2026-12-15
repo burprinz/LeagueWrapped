@@ -60,6 +60,7 @@ OBJECTIVE_LABELS = {
     "baron": "Baron",
     "riftHerald": "Rift Herald",
     "horde": "Void Grubs",
+    "atakhan": "Atakhan",
 }
 DURATION_BUCKETS = [
     ("Under 20 min", 0, 1200),
@@ -1138,19 +1139,36 @@ def update_objectives_json(match, participant, team_infos, o):
 
     won = participant["won"]
     enemy_team = get_team_infos(match, not won)
-    enemy_kills = {ob["name"]: ob.get("kills", 0) for ob in (enemy_team["objectives"] if enemy_team else [])}
+    enemy_objectives = {
+        ob.get("name"): ob for ob in (enemy_team["objectives"] if enemy_team else [])
+        if ob.get("name") and ob.get("name") != "voidGator"
+    }
     for ob in team_infos["objectives"]:
-        t = o["_team"].setdefault(ob["name"], {
-            "name": ob["name"], "label": OBJECTIVE_LABELS.get(ob["name"], ob["name"]),
+        name = ob.get("name")
+        if not name or name == "voidGator":
+            continue
+        enemy_ob = enemy_objectives.get(name, {})
+        own_kills = ob.get("kills", 0) or 0
+        enemy_kills = enemy_ob.get("kills", 0) or 0
+        own_first = bool(ob.get("first"))
+        enemy_first = bool(enemy_ob.get("first"))
+
+        # Riot includes objective records with zero kills even when no team
+        # secured that objective in the match. Do not count those as games.
+        if not (own_kills or enemy_kills or own_first or enemy_first):
+            continue
+
+        t = o["_team"].setdefault(name, {
+            "name": name, "label": OBJECTIVE_LABELS.get(name, name),
             "am_games": 0, "kills": 0, "enemy_kills": 0,
             "am_first": 0, "am_first_wins": 0, "first_winrate": 0, "percent_first": 0,
             "am_not_first": 0, "am_not_first_wins": 0, "not_first_winrate": 0,
             "avg_kills": 0, "avg_enemy_kills": 0
         })
         t["am_games"] += 1
-        t["kills"] += ob.get("kills", 0)
-        t["enemy_kills"] += enemy_kills.get(ob["name"], 0)
-        if ob.get("first"):
+        t["kills"] += own_kills
+        t["enemy_kills"] += enemy_kills
+        if own_first:
             t["am_first"] += 1
             if won:
                 t["am_first_wins"] += 1
