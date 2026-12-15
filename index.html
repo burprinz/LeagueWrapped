@@ -125,7 +125,7 @@ function render(){
   }
   const slide=document.querySelectorAll('.slide')[current];
   slide.innerHTML=views[current]();viewBuilt[current]=true;
-  const bind=(selector,handler)=>slide.querySelectorAll(selector).forEach(button=>button.onclick=handler);
+  const bind=(selector,handler)=>slide.querySelectorAll(selector).forEach(button=>button.onclick=event=>handler(event.currentTarget));
   bind('[data-champ-guess]',button=>{if(!champGuessRevealed){champGuess=String(button.dataset.champGuess);render()}});
   const champReveal=slide.querySelector('#champGuessReveal');if(champReveal)champReveal.onclick=()=>{if(champGuess!==null){champGuessRevealed=true;render()}};
   const champReset=slide.querySelector('#champGuessReset');if(champReset)champReset.onclick=()=>{champGuess=null;champGuessRevealed=false;render()};
