@@ -53,19 +53,19 @@ PING_FIELDS = list(PING_LABELS.keys())
 SPELL_FIELDS = ["spell1Casts", "spell2Casts", "spell3Casts", "spell4Casts"]
 SPELL_LABELS = ["Q", "W", "E", "R"]
 OBJECTIVE_LABELS = {
-    "champion": "First Blood / Champion-Kills",
-    "tower": "Türme",
-    "inhibitor": "Inhibitoren",
-    "dragon": "Drachen",
+    "champion": "First Blood / champion takedowns",
+    "tower": "Towers",
+    "inhibitor": "Inhibitors",
+    "dragon": "Dragons",
     "baron": "Baron",
-    "riftHerald": "Herold",
-    "horde": "Larven",
+    "riftHerald": "Rift Herald",
+    "horde": "Void Grubs",
 }
 DURATION_BUCKETS = [
-    ("unter 20 Min.", 0, 1200),
-    ("20-30 Min.", 1200, 1800),
-    ("30-40 Min.", 1800, 2400),
-    ("über 40 Min.", 2400, None),
+    ("Under 20 min", 0, 1200),
+    ("20–30 min", 1200, 1800),
+    ("30–40 min", 1800, 2400),
+    ("Over 40 min", 2400, None),
 ]
 COMPARE_STATS = {
     "kills": lambda p: v(p, "kills"),
@@ -1420,7 +1420,7 @@ def build_quiz_json(w):
                 "question": "Which of these champions had your highest win rate?",
                 "options": sorted(c["id"] for c in options),
                 "answer": hw["id"],
-                "reveal": [{"value": c["id"], "text": "%d %% Winrate (%d Games)" % (round(c["winrate"] * 100), c["am_games"])} for c in options],
+                "reveal": [{"value": c["id"], "text": "%d %% win rate (%d games)" % (round(c["winrate"] * 100), c["am_games"])} for c in options],
             })
         md = max(champs, key=lambda c: (c["deaths"], c["am_games"]))
         if len(champs) >= 2:
@@ -1553,7 +1553,7 @@ def create_wrapped_json(year, name=None, puuid=None):
     return {
         "meta": {
             "year": year, "name": name, "puuid": puuid, "timezone": str(TZ),
-            "info": "Quoten sind Anteile 0-1, Zeiten in Sekunden, IDs sind Riot-IDs (Data Dragon)."
+            "info": "Rates are fractions from 0 to 1, durations are in seconds, and IDs are Riot IDs (Data Dragon)."
         },
         "intro": create_intro_json(year, name, puuid),
         "positions": create_positions_json(),
@@ -1615,36 +1615,36 @@ def finalize_wrapped_json(wrapped, names):
 
 
 LEADERBOARDS = [
-    ("am_games", "Der Vielspieler", "Die meisten Games", ("intro", "am_games"), True, "Games", 1),
-    ("winrate", "Die Siegermaschine", "Die höchste Winrate", ("intro", "winrate"), True, "Anteil", MIN_GAMES_FOR_WINRATE),
-    ("time_played", "Der Dauerzocker", "Die meiste Spielzeit", ("intro", "time_played"), True, "Sekunden", 1),
-    ("time_dead", "Der Todes-Tourist", "Die meiste Zeit im Todesbildschirm", ("intro", "time_dead"), True, "Sekunden", 1),
-    ("kda", "Der Überlebenskünstler", "Das beste KDA", ("combat", "kda"), True, "KDA", MIN_GAMES_FOR_WINRATE),
-    ("kills", "Der Killer", "Die meisten Kills", ("combat", "kills"), True, "Kills", 1),
-    ("avg_kills_low", "Der Pazifist", "Die wenigsten Kills pro Game", ("combat", "avg_kills"), False, "Kills pro Game", MIN_GAMES_FOR_WINRATE),
-    ("deaths", "Der Feeder", "Die meisten Deaths", ("combat", "deaths"), True, "Deaths", 1),
-    ("avg_deaths_low", "Der Unsterbliche", "Die wenigsten Deaths pro Game", ("combat", "avg_deaths"), False, "Deaths pro Game", MIN_GAMES_FOR_WINRATE),
-    ("assists", "Der Teamplayer", "Die meisten Assists", ("combat", "assists"), True, "Assists", 1),
-    ("pentakills", "Der Pentakill-König", "Die meisten Pentakills", ("combat", "pentakills"), True, "Pentakills", 1),
-    ("avg_damage", "Der Carry", "Der höchste Schaden pro Game", ("combat", "avg_damage"), True, "Schaden pro Game", MIN_GAMES_FOR_WINRATE),
-    ("avg_damage_taken", "Der Tank", "Der meiste eingesteckte Schaden pro Game", ("combat", "avg_damage_taken"), True, "Schaden pro Game", MIN_GAMES_FOR_WINRATE),
-    ("heals_on_teammates", "Der Heiler", "Die meiste Heilung auf Teammates", ("combat", "heals_on_teammates"), True, "Heilung", 1),
-    ("time_ccing_others", "Der Crowd-Controller", "Die meiste CC-Zeit", ("combat", "time_ccing_others"), True, "Sekunden", 1),
-    ("first_blood_kills", "Der Erstblut-Jäger", "Die meisten First Bloods", ("combat", "first_blood_kills"), True, "First Bloods", 1),
-    ("gold_per_min", "Der Gold-Magnet", "Das meiste Gold pro Minute", ("economy", "gold_per_min"), True, "Gold pro Min.", MIN_GAMES_FOR_WINRATE),
-    ("cs_per_min", "Der Farmer", "Das meiste CS pro Minute", ("economy", "cs_per_min"), True, "CS pro Min.", MIN_GAMES_FOR_WINRATE),
-    ("vision_per_min", "Der Aufklärer", "Der höchste Vision Score pro Minute", ("vision", "vision_per_min"), True, "Vision pro Min.", MIN_GAMES_FOR_WINRATE),
-    ("control_wards", "Der Ward-Händler", "Die meisten Control Wards", ("vision", "detector_wards_placed"), True, "Control Wards", 1),
-    ("pings_per_game", "Der Ping-König", "Die meisten Pings pro Game", ("pings", "per_game"), True, "Pings pro Game", MIN_GAMES_FOR_WINRATE),
-    ("pings_total", "Der Dauer-Pinger", "Die meisten Pings insgesamt", ("pings", "total"), True, "Pings", 1),
-    ("turret_takedowns", "Der Turmzerstörer", "Die meisten Turm-Takedowns", ("objectives", "personal", "turret_takedowns"), True, "Türme", 1),
-    ("dragon_kills", "Der Drachenjäger", "Die meisten Drachen", ("objectives", "personal", "dragon_kills"), True, "Drachen", 1),
-    ("baron_kills", "Der Baron-Dieb", "Die meisten Barone", ("objectives", "personal", "baron_kills"), True, "Barone", 1),
-    ("win_streak", "Die Siegesserie", "Die längste Siegesserie", ("overall", "longest_win_streak", "length"), True, "Games", 1),
-    ("loss_streak", "Der Tilter", "Die längste Niederlagenserie", ("overall", "longest_loss_streak", "length"), True, "Games", 1),
-    ("night_games", "Der Nachtschwärmer", "Die meisten Games zwischen 0 und 6 Uhr", ("overall", "am_night_games"), True, "Games", 1),
-    ("morning_games", "Der Frühaufsteher", "Die meisten Games zwischen 6 und 10 Uhr", ("overall", "am_morning_games"), True, "Games", 1),
-    ("active_days", "Der Stammgast", "Die meisten verschiedenen Spieltage", ("overall", "active_days"), True, "Tage", 1),
+    ("am_games", "The Grinder", "Most games played", ("intro", "am_games"), True, "Games", 1),
+    ("winrate", "The Win Machine", "Highest win rate", ("intro", "winrate"), True, "Rate", MIN_GAMES_FOR_WINRATE),
+    ("time_played", "The No-Lifer", "Most time played", ("intro", "time_played"), True, "Seconds", 1),
+    ("time_dead", "The Death Tourist", "Most time spent dead", ("intro", "time_dead"), True, "Seconds", 1),
+    ("kda", "The Survivor", "Best KDA", ("combat", "kda"), True, "KDA", MIN_GAMES_FOR_WINRATE),
+    ("kills", "The Killer", "Most kills", ("combat", "kills"), True, "Kills", 1),
+    ("avg_kills_low", "The Pacifist", "Fewest kills per game", ("combat", "avg_kills"), False, "Kills per game", MIN_GAMES_FOR_WINRATE),
+    ("deaths", "The Feeder", "Most deaths", ("combat", "deaths"), True, "Deaths", 1),
+    ("avg_deaths_low", "The Immortal", "Fewest deaths per game", ("combat", "avg_deaths"), False, "Deaths per game", MIN_GAMES_FOR_WINRATE),
+    ("assists", "The Team Player", "Most assists", ("combat", "assists"), True, "Assists", 1),
+    ("pentakills", "The Pentakill King", "Most pentakills", ("combat", "pentakills"), True, "Pentakills", 1),
+    ("avg_damage", "The Carry", "Most damage per game", ("combat", "avg_damage"), True, "Damage per game", MIN_GAMES_FOR_WINRATE),
+    ("avg_damage_taken", "The Tank", "Most damage taken per game", ("combat", "avg_damage_taken"), True, "Damage per game", MIN_GAMES_FOR_WINRATE),
+    ("heals_on_teammates", "The Healer", "Most healing on teammates", ("combat", "heals_on_teammates"), True, "Healing", 1),
+    ("time_ccing_others", "The Crowd Controller", "Most crowd control time", ("combat", "time_ccing_others"), True, "Seconds", 1),
+    ("first_blood_kills", "The First Blood Hunter", "Most first bloods", ("combat", "first_blood_kills"), True, "First Bloods", 1),
+    ("gold_per_min", "The Gold Magnet", "Most gold per minute", ("economy", "gold_per_min"), True, "Gold per min", MIN_GAMES_FOR_WINRATE),
+    ("cs_per_min", "The Farmer", "Most CS per minute", ("economy", "cs_per_min"), True, "CS per min", MIN_GAMES_FOR_WINRATE),
+    ("vision_per_min", "The Scout", "Highest vision score per minute", ("vision", "vision_per_min"), True, "Vision per min", MIN_GAMES_FOR_WINRATE),
+    ("control_wards", "The Ward Dealer", "Most control wards", ("vision", "detector_wards_placed"), True, "Control Wards", 1),
+    ("pings_per_game", "The Ping King", "Most pings per game", ("pings", "per_game"), True, "Pings per game", MIN_GAMES_FOR_WINRATE),
+    ("pings_total", "The Ping Spammer", "Most pings overall", ("pings", "total"), True, "Pings", 1),
+    ("turret_takedowns", "The Tower Destroyer", "Most tower takedowns", ("objectives", "personal", "turret_takedowns"), True, "Towers", 1),
+    ("dragon_kills", "The Dragon Slayer", "Most dragons", ("objectives", "personal", "dragon_kills"), True, "Dragons", 1),
+    ("baron_kills", "The Baron Thief", "Most Barons", ("objectives", "personal", "baron_kills"), True, "Barons", 1),
+    ("win_streak", "The Win Streak", "Longest win streak", ("overall", "longest_win_streak", "length"), True, "Games", 1),
+    ("loss_streak", "The Tilting Streak", "Longest loss streak", ("overall", "longest_loss_streak", "length"), True, "Games", 1),
+    ("night_games", "The Night Owl", "Most games between midnight and 6 a.m.", ("overall", "am_night_games"), True, "Games", 1),
+    ("morning_games", "The Early Bird", "Most games between 6 and 10 a.m.", ("overall", "am_morning_games"), True, "Games", 1),
+    ("active_days", "The Regular", "Most unique active days", ("overall", "active_days"), True, "Days", 1),
 ]
 
 
